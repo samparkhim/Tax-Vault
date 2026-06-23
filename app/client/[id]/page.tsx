@@ -105,6 +105,7 @@ export default function ClientPage({
         setEditMobile(
             clientData.mobile
         );
+    };
 
         useEffect(() => {
             loadData();
