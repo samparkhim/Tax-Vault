@@ -8,6 +8,8 @@ import YearAccordion from "@/components/YearAccordion";
 import AuthGuard from "@/components/AuthGuard";
 import toast from "react-hot-toast";
 import ConfirmModal from "@/components/ConfirmModal";
+import { logoutUser } from "@/lib/authService";
+import { useRouter } from "next/navigation";
 
 import {
     getClientById,
@@ -50,6 +52,7 @@ export default function ClientPage({
         useState("");
 
     const [showLogoutModal, setShowLogoutModal] = useState(false);
+    const router = useRouter();
 
     const yearOptions: string[] = [];
 
@@ -85,7 +88,7 @@ export default function ClientPage({
 
         setYears(sortedYears);
 
-        const clientData =
+        const clientData: any =
             await getClientById(id);
 
         if (!clientData) {
@@ -107,315 +110,259 @@ export default function ClientPage({
         );
     };
 
-        useEffect(() => {
-            loadData();
-        }, []);
+    useEffect(() => {
+        loadData();
+    }, []);
 
-        const handleAddYear = async () => {
-            if (!selectedYear) return;
+    const handleAddYear = async () => {
+        if (!selectedYear) return;
 
-            const alreadyExists = years.some(
-                (yearItem) =>
-                    yearItem.year === selectedYear
+        const alreadyExists = years.some(
+            (yearItem) =>
+                yearItem.year === selectedYear
+        );
+
+        if (alreadyExists) {
+            toast.success(
+                "Assessment year already exists"
+            );
+            return;
+        }
+
+        const { id } = await params;
+
+        await addAssessmentYear(
+            id,
+            selectedYear
+        );
+
+        setSelectedYear("");
+
+        await loadData();
+    };
+
+
+
+    const handleLogout = async () => {
+
+        try {
+
+            await logoutUser();
+
+            router.push("/login");
+
+        } catch (error) {
+
+            console.error(error);
+        }
+    };
+
+
+
+    const handleSaveClient = async () => {
+
+        if (
+            !editName.trim() ||
+            !editPan.trim() ||
+            !editMobile.trim()
+        ) {
+            toast.error(
+                "All fields are required"
+            );
+            return;
+        }
+
+        const panRegex =
+            /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+
+        if (
+            !panRegex.test(
+                editPan.toUpperCase()
+            )
+        ) {
+            toast.error(
+                "Invalid PAN format"
+            );
+            return;
+        }
+
+        if (
+            !/^[0-9]{10}$/.test(
+                editMobile
+            )
+        ) {
+            toast.error(
+                "Mobile number must be 10 digits"
+            );
+            return;
+        }
+
+
+        const exists =
+            await panExistsForAnotherClient(
+                client.id,
+                editPan
             );
 
-            if (alreadyExists) {
-                toast.success(
-                    "Assessment year already exists"
-                );
-                return;
-            }
-
-            const { id } = await params;
-
-            await addAssessmentYear(
-                id,
-                selectedYear
+        if (exists) {
+            toast.success(
+                "Another client already uses this PAN"
             );
+            return;
+        }
 
-            setSelectedYear("");
+        try {
+
+            await updateClient(
+                client.id,
+                editName.trim(),
+                editPan.toUpperCase(),
+                editMobile
+            );
 
             await loadData();
-        };
 
+            setIsEditing(false);
 
+            toast.success(
+                "Client updated successfully"
+            );
 
-        const handleLogout = async () => {
+        } catch (error) {
 
-            try {
+            console.error(error);
 
-                await logoutUser();
-
-                router.push("/login");
-
-            } catch (error) {
-
-                console.error(error);
-            }
-        };
-
-
-
-        const handleSaveClient = async () => {
-
-            if (
-                !editName.trim() ||
-                !editPan.trim() ||
-                !editMobile.trim()
-            ) {
-                toast.error(
-                    "All fields are required"
-                );
-                return;
-            }
-
-            const panRegex =
-                /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-
-            if (
-                !panRegex.test(
-                    editPan.toUpperCase()
-                )
-            ) {
-                toast.error(
-                    "Invalid PAN format"
-                );
-                return;
-            }
-
-            if (
-                !/^[0-9]{10}$/.test(
-                    editMobile
-                )
-            ) {
-                toast.error(
-                    "Mobile number must be 10 digits"
-                );
-                return;
-            }
-
-
-            const exists =
-                await panExistsForAnotherClient(
-                    client.id,
-                    editPan
-                );
-
-            if (exists) {
-                toast.success(
-                    "Another client already uses this PAN"
-                );
-                return;
-            }
-
-            try {
-
-                await updateClient(
-                    client.id,
-                    editName.trim(),
-                    editPan.toUpperCase(),
-                    editMobile
-                );
-
-                await loadData();
-
-                setIsEditing(false);
-
-                toast.success(
-                    "Client updated successfully"
-                );
-
-            } catch (error) {
-
-                console.error(error);
-
-                toast.error(
-                    "Failed to update client"
-                );
-            }
-        };
-
-
-
-
-
-
-
-        if (!client) {
-            return (
-                <div className="min-h-screen flex items-center justify-center">
-                    Loading...
-                </div>
+            toast.error(
+                "Failed to update client"
             );
         }
-        const filteredYears =
-            years.filter(
-                (yearItem: any) =>
-                    yearItem.year
-                        .toLowerCase()
-                        .includes(
-                            yearSearch.toLowerCase()
-                        )
-            );
+    };
 
+
+
+
+
+
+
+    if (!client) {
         return (
-            <AuthGuard>
+            <div className="min-h-screen flex items-center justify-center">
+                Loading...
+            </div>
+        );
+    }
+    const filteredYears =
+        years.filter(
+            (yearItem: any) =>
+                yearItem.year
+                    .toLowerCase()
+                    .includes(
+                        yearSearch.toLowerCase()
+                    )
+        );
 
-                <div className="min-h-screen bg-slate-100 text-slate-900">
+    return (
+        <AuthGuard>
 
-                    <TopNavbar />
+            <div className="min-h-screen bg-slate-100 text-slate-900">
 
-                    <div className="flex flex-1 overflow-hidden">
+                <TopNavbar />
 
-                        <Sidebar />
+                <div className="flex flex-1 overflow-hidden">
 
-                        <main className="flex-1 overflow-y-auto p-3 md:p-4">
+                    <Sidebar />
 
-                            {/* CLIENT CARD */}
+                    <main className="flex-1 overflow-y-auto p-3 md:p-4">
 
-                            <div className="bg-white border rounded-xl p-4 mb-4">
+                        {/* CLIENT CARD */}
 
-                                <div className="flex justify-between items-start">
+                        <div className="bg-white border rounded-xl p-4 mb-4">
 
-                                    <div className="flex items-center gap-3">
+                            <div className="flex justify-between items-start">
 
-                                        <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center text-white font-semibold">
-                                            {client.name?.charAt(
-                                                0
-                                            )}
-                                        </div>
+                                <div className="flex items-center gap-3">
 
-                                        <div>
-
-                                            {isEditing ? (
-
-                                                <div className="space-y-2">
-
-                                                    <input
-                                                        value={
-                                                            editName
-                                                        }
-                                                        onChange={(
-                                                            e
-                                                        ) =>
-                                                            setEditName(
-                                                                e
-                                                                    .target
-                                                                    .value
-                                                            )
-                                                        }
-                                                        className="border rounded px-3 py-2 text-sm w-full"
-                                                    />
-
-                                                    <input
-                                                        value={
-                                                            editPan
-                                                        }
-                                                        onChange={(
-                                                            e
-                                                        ) =>
-                                                            setEditPan(
-                                                                e.target.value.toUpperCase()
-                                                            )
-                                                        }
-                                                        className="border rounded px-3 py-2 text-sm w-full"
-                                                    />
-
-                                                    <input
-                                                        value={
-                                                            editMobile
-                                                        }
-                                                        onChange={(
-                                                            e
-                                                        ) =>
-                                                            setEditMobile(
-                                                                e
-                                                                    .target
-                                                                    .value
-                                                            )
-                                                        }
-                                                        className="border rounded px-3 py-2 text-sm w-full"
-                                                    />
-
-                                                </div>
-
-                                            ) : (
-
-                                                <>
-                                                    <h1 className="text-xl font-bold">
-                                                        {
-                                                            client.name
-                                                        }
-                                                    </h1>
-
-                                                    <p className="text-sm text-slate-600">
-                                                        {
-                                                            client.pan
-                                                        }
-                                                    </p>
-
-                                                    <p className="text-sm text-slate-600">
-                                                        {
-                                                            client.mobile
-                                                        }
-                                                    </p>
-                                                </>
-
-                                            )}
-
-                                        </div>
-
+                                    <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center text-white font-semibold">
+                                        {client.name?.charAt(
+                                            0
+                                        )}
                                     </div>
 
-                                    <div className="flex gap-2">
+                                    <div>
 
                                         {isEditing ? (
 
-                                            <>
-                                                <button
-                                                    onClick={
-                                                        handleSaveClient
+                                            <div className="space-y-2">
+
+                                                <input
+                                                    value={
+                                                        editName
                                                     }
-                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm"
-                                                >
-                                                    Save
-                                                </button>
-
-                                                <button
-                                                    onClick={() => {
+                                                    onChange={(
+                                                        e
+                                                    ) =>
                                                         setEditName(
-                                                            client.name
-                                                        );
+                                                            e
+                                                                .target
+                                                                .value
+                                                        )
+                                                    }
+                                                    className="border rounded px-3 py-2 text-sm w-full"
+                                                />
 
+                                                <input
+                                                    value={
+                                                        editPan
+                                                    }
+                                                    onChange={(
+                                                        e
+                                                    ) =>
                                                         setEditPan(
-                                                            client.pan
-                                                        );
+                                                            e.target.value.toUpperCase()
+                                                        )
+                                                    }
+                                                    className="border rounded px-3 py-2 text-sm w-full"
+                                                />
 
+                                                <input
+                                                    value={
+                                                        editMobile
+                                                    }
+                                                    onChange={(
+                                                        e
+                                                    ) =>
                                                         setEditMobile(
-                                                            client.mobile
-                                                        );
+                                                            e
+                                                                .target
+                                                                .value
+                                                        )
+                                                    }
+                                                    className="border rounded px-3 py-2 text-sm w-full"
+                                                />
 
-                                                        setIsEditing(
-                                                            false
-                                                        );
-                                                    }}
-                                                    className="border border-slate-300 px-4 py-2 rounded-lg text-sm"
-                                                >
-                                                    Cancel
-                                                </button>
-                                            </>
+                                            </div>
 
                                         ) : (
 
-                                            <button
-                                                onClick={() =>
-                                                    setIsEditing(
-                                                        true
-                                                    )
-                                                }
-                                                className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95">
-                                                Edit
-                                            </button>
+                                            <>
+                                                <h1 className="text-xl font-bold">
+                                                    {
+                                                        client.name
+                                                    }
+                                                </h1>
+
+                                                <p className="text-sm text-slate-600">
+                                                    {
+                                                        client.pan
+                                                    }
+                                                </p>
+
+                                                <p className="text-sm text-slate-600">
+                                                    {
+                                                        client.mobile
+                                                    }
+                                                </p>
+                                            </>
 
                                         )}
 
@@ -423,148 +370,204 @@ export default function ClientPage({
 
                                 </div>
 
-                            </div>
+                                <div className="flex gap-2">
 
-                            {/* YEARS */}
+                                    {isEditing ? (
 
-                            <div className="bg-white border rounded-xl p-4">
+                                        <>
+                                            <button
+                                                onClick={
+                                                    handleSaveClient
+                                                }
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm"
+                                            >
+                                                Save
+                                            </button>
 
-                                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+                                            <button
+                                                onClick={() => {
+                                                    setEditName(
+                                                        client.name
+                                                    );
 
-                                    <h2 className="text-xl font-bold">
-                                        Assessment Years
-                                    </h2>
+                                                    setEditPan(
+                                                        client.pan
+                                                    );
 
-                                    <div className="flex gap-2">
+                                                    setEditMobile(
+                                                        client.mobile
+                                                    );
 
-                                        <input
-                                            type="text"
-                                            placeholder="Search Year"
-                                            value={yearSearch}
-                                            onChange={(e) =>
-                                                setYearSearch(
-                                                    e.target.value
-                                                )
-                                            }
-                                            className="border rounded-lg px-3 py-2 text-sm w-40"
-                                        />
+                                                    setIsEditing(
+                                                        false
+                                                    );
+                                                }}
+                                                className="border border-slate-300 px-4 py-2 rounded-lg text-sm"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </>
 
-                                        <select
-                                            value={
-                                                selectedYear
-                                            }
-                                            onChange={(
-                                                e
-                                            ) =>
-                                                setSelectedYear(
-                                                    e.target
-                                                        .value
-                                                )
-                                            }
-                                            className="border rounded-lg px-3 py-2 text-sm"
-                                        >
-                                            <option value="">
-                                                Select
-                                                Year
-                                            </option>
-
-
-                                            {yearOptions.map(
-                                                (
-                                                    year
-                                                ) => (
-                                                    <option
-                                                        key={
-                                                            year
-                                                        }
-                                                        value={
-                                                            year
-                                                        }
-                                                    >
-                                                        {
-                                                            year
-                                                        }
-                                                    </option>
-
-                                                )
-                                            )}
-
-                                        </select>
+                                    ) : (
 
                                         <button
-                                            onClick={
-                                                handleAddYear
+                                            onClick={() =>
+                                                setIsEditing(
+                                                    true
+                                                )
                                             }
                                             className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95">
-                                            + Add Year
+                                            Edit
                                         </button>
 
-                                    </div>
-
-                                </div>
-
-                                <div className="space-y-2">
-
-                                    {years.length ===
-                                        0 ? (
-                                        <div className="text-sm text-slate-500">
-                                            No
-                                            assessment
-                                            years
-                                            added
-                                            yet.
-                                        </div>
-                                    ) : (
-                                        filteredYears.map(
-                                            (
-                                                yearItem: any
-                                            ) => (
-                                                <YearAccordion
-                                                    key={
-                                                        yearItem.id
-                                                    }
-                                                    clientId={
-                                                        client.id
-                                                    }
-                                                    yearId={
-                                                        yearItem.id
-                                                    }
-                                                    year={
-                                                        yearItem.year
-                                                    }
-                                                    onDeleted={
-                                                        loadData
-                                                    }
-                                                />
-                                            )
-                                        )
                                     )}
 
                                 </div>
 
                             </div>
 
-                        </main>
+                        </div>
 
-                    </div>
-                    <ConfirmModal
-                        open={showLogoutModal}
-                        title="Logout"
-                        message="Are you sure you want to logout from Tax Vault?"
-                        confirmText="Logout"
-                        onConfirm={async () => {
+                        {/* YEARS */}
 
-                            await handleLogout();
+                        <div className="bg-white border rounded-xl p-4">
 
-                            setShowLogoutModal(false);
-                        }}
-                        onCancel={() =>
-                            setShowLogoutModal(false)
-                        }
-                    />
+                            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+
+                                <h2 className="text-xl font-bold">
+                                    Assessment Years
+                                </h2>
+
+                                <div className="flex gap-2">
+
+                                    <input
+                                        type="text"
+                                        placeholder="Search Year"
+                                        value={yearSearch}
+                                        onChange={(e) =>
+                                            setYearSearch(
+                                                e.target.value
+                                            )
+                                        }
+                                        className="border rounded-lg px-3 py-2 text-sm w-40"
+                                    />
+
+                                    <select
+                                        value={
+                                            selectedYear
+                                        }
+                                        onChange={(
+                                            e
+                                        ) =>
+                                            setSelectedYear(
+                                                e.target
+                                                    .value
+                                            )
+                                        }
+                                        className="border rounded-lg px-3 py-2 text-sm"
+                                    >
+                                        <option value="">
+                                            Select
+                                            Year
+                                        </option>
+
+
+                                        {yearOptions.map(
+                                            (
+                                                year
+                                            ) => (
+                                                <option
+                                                    key={
+                                                        year
+                                                    }
+                                                    value={
+                                                        year
+                                                    }
+                                                >
+                                                    {
+                                                        year
+                                                    }
+                                                </option>
+
+                                            )
+                                        )}
+
+                                    </select>
+
+                                    <button
+                                        onClick={
+                                            handleAddYear
+                                        }
+                                        className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95">
+                                        + Add Year
+                                    </button>
+
+                                </div>
+
+                            </div>
+
+                            <div className="space-y-2">
+
+                                {years.length ===
+                                    0 ? (
+                                    <div className="text-sm text-slate-500">
+                                        No
+                                        assessment
+                                        years
+                                        added
+                                        yet.
+                                    </div>
+                                ) : (
+                                    filteredYears.map(
+                                        (
+                                            yearItem: any
+                                        ) => (
+                                            <YearAccordion
+                                                key={
+                                                    yearItem.id
+                                                }
+                                                clientId={
+                                                    client.id
+                                                }
+                                                yearId={
+                                                    yearItem.id
+                                                }
+                                                year={
+                                                    yearItem.year
+                                                }
+                                                onDeleted={
+                                                    loadData
+                                                }
+                                            />
+                                        )
+                                    )
+                                )}
+
+                            </div>
+
+                        </div>
+
+                    </main>
 
                 </div>
+                <ConfirmModal
+                    open={showLogoutModal}
+                    title="Logout"
+                    message="Are you sure you want to logout from Tax Vault?"
+                    confirmText="Logout"
+                    onConfirm={async () => {
 
-            </AuthGuard>
-        );
-    }
+                        await handleLogout();
+
+                        setShowLogoutModal(false);
+                    }}
+                    onCancel={() =>
+                        setShowLogoutModal(false)
+                    }
+                />
+
+            </div>
+
+        </AuthGuard>
+    );
+}
